@@ -1,0 +1,16 @@
+#ifndef PESSOA_H
+#define PESSOA_H
+
+#include "structs.h"
+
+struct No_Pessoa* carregar_pessoas(const char *arquivo);
+void salvar_pessoas(const char *arquivo, struct No_Pessoa *lista);
+struct No_Pessoa* buscar_pessoa(struct No_Pessoa *lista, int codigo);
+int inserir_pessoa(struct No_Pessoa **lista, struct Pessoa p);
+int atualizar_pessoa(struct No_Pessoa *lista, struct Pessoa p);
+int remover_pessoa(struct No_Pessoa **lista, int codigo, struct No_Pet *lista_pets);
+void imprimir_pessoa_codigo(struct No_Pessoa *lista, int codigo);
+void listar_pessoas_arvore(struct No_Pessoa *lista);
+void liberar_pessoas(struct No_Pessoa *lista);
+
+#endif
