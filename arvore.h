@@ -1,7 +1,9 @@
 #ifndef ARVORE_H
 #define ARVORE_H
 
-#include "structs.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 struct No_Arvore {
     char chave[100];
