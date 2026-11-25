@@ -1,7 +1,13 @@
 #ifndef PESSOA_H
 #define PESSOA_H
 
-#include "structs.h"
+struct Pessoa{
+    int codigo;
+    char nome[100];
+    char fone[20];
+    char endereco[150];
+    char data_nascimento[15];
+};
 
 struct No_Pessoa* carregar_pessoas(const char *arquivo);
 void salvar_pessoas(const char *arquivo, struct No_Pessoa *lista);
