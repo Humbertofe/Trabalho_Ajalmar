@@ -9,6 +9,12 @@ struct Pessoa{
     char data_nascimento[15];
 };
 
+struct No_Pessoa {
+    struct Pessoa info;
+    struct No_Pessoa *ant;
+    struct No_Pessoa *prox;
+};
+
 struct No_Pessoa* carregar_pessoas(const char *arquivo);
 void salvar_pessoas(const char *arquivo, struct No_Pessoa *lista);
 struct No_Pessoa* buscar_pessoa(struct No_Pessoa *lista, int codigo);
