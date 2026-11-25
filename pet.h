@@ -6,7 +6,7 @@
 #include <string.h>
 
 struct No_Pessoa;
-struct no_Tipo_Pet;
+struct No_Tipo_Pet;
 
 struct Pet {
     int codigo;
