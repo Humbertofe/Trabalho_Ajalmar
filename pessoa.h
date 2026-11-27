@@ -1,6 +1,8 @@
 #ifndef PESSOA_H
 #define PESSOA_H
 
+struct No_Pet;
+
 struct Pessoa{
     int codigo;
     char nome[100];
