@@ -6,8 +6,8 @@
 #include <string.h>
 
 struct No_Arvore {
-    char chave[100];
-    char detalhe[300];
+    char *chave;
+    char *detalhe;
     struct No_Arvore *esq;
     struct No_Arvore *dir;
 };
