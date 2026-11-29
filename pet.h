@@ -30,7 +30,7 @@ int remover_pet(struct No_Pet **lista, int codigo);
 int pessoa_possui_pet(struct No_Pet *lista, int codigo_pes);
 int tipo_possui_pet(struct No_Pet *lista, int codigo_tipo);
 void imprimir_pet_codigo(struct No_Pet *lista, int codigo);
-void listar_pets_arvore(struct No_Pet *lista);
+void listar_pets_arvore(struct No_Pet *lista, int filtro_codigo);
 void liberar_pets(struct No_Pet *lista);
 
 #endif
