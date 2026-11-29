@@ -1,6 +1,6 @@
 #include "fila.h"
 
-static void trim(char *str) {
+void trim(char *str) {
     char *start = str;
     while (isspace((unsigned char)*start)) start++;
     memmove(str, start, strlen(start) + 1);
@@ -11,12 +11,38 @@ static void trim(char *str) {
     }
 }
 
-static void limpar_aspas(char *str) {
+void limpar_aspas(char *str) {
     trim(str);
     size_t len = strlen(str);
     if (len >= 2 && ((str[0] == '\'' && str[len - 1] == '\'') || (str[0] == '"' && str[len - 1] == '"'))) {
         memmove(str, str + 1, len - 2);
         str[len - 2] = '\0';
+    }
+}
+
+int separar_itens(char *texto, char *itens[], int limite) {
+    int quantidade = 0;
+    char aspas = '\0';
+    char *inicio = texto;
+
+    for (char *p = texto; ; p++) {
+        char c = *p;
+
+        if (c == '\0' || (c == ',' && aspas == '\0')) {
+            if (aspas != '\0' || quantidade == limite) return -1;
+
+            *p = '\0';
+            trim(inicio);
+            if (*inicio == '\0') return -1;
+
+            itens[quantidade++] = inicio;
+            if (c == '\0') return quantidade;
+            inicio = p + 1;
+        } else if (c == aspas) {
+            aspas = '\0';
+        } else if (aspas == '\0' && (c == '\'' || c == '"')) {
+            aspas = c;
+        }
     }
 }
 
@@ -32,33 +58,45 @@ struct Fila_Comandos* criar_fila() {
 }
 
 void enfileirar(struct Fila_Comandos *f, const char *cmd) {
-    struct No_Comando *novo = (struct No_Comando*) malloc(sizeof(struct No_Comando));
-    if (!novo) {
+    struct No_Comando *novo = malloc(sizeof(struct No_Comando));
+    if (novo == NULL) {
         printf("[ERRO] Falha de alocacao ao enfileirar comando.\n");
         exit(1);
     }
-    strncpy(novo->comando, cmd, sizeof(novo->comando) - 1);
-    novo->comando[sizeof(novo->comando) - 1] = '\0';
+
+    novo->comando = malloc(strlen(cmd) + 1);
+    if (novo->comando == NULL) {
+        free(novo);
+        printf("[ERRO] Falha de alocacao do texto do comando.\n");
+        exit(1);
+    }
+
+    strcpy(novo->comando, cmd);
     novo->prox = NULL;
 
-    if (f->fim) f->fim->prox = novo;
-    else f->inicio = novo;
+    if (f->fim) {
+        f->fim->prox = novo;
+    } else {
+        f->inicio = novo;
+    }
+
     f->fim = novo;
 }
 
-char* desenfileirar(struct Fila_Comandos *f) {
-    if (fila_vazia(f)) return NULL;
-    struct No_Comando *aux = f->inicio;
-    char *cmd = (char*) malloc(strlen(aux->comando) + 1);
-    if (!cmd) {
-        printf("[ERRO] Falha de alocacao ao desenfileirar.\n");
-        exit(1);
+char *desenfileirar(struct Fila_Comandos *f) {
+    if (fila_vazia(f)) {
+        return NULL;
     }
-    strcpy(cmd, aux->comando);
 
-    f->inicio = f->inicio->prox;
-    if (!f->inicio) f->fim = NULL;
-    free(aux);
+    struct No_Comando *primeiro = f->inicio;
+    char *cmd = primeiro->comando;
+
+    f->inicio = primeiro->prox;
+    if (f->inicio == NULL) {
+        f->fim = NULL;
+    }
+
+    free(primeiro);
     return cmd;
 }
 
@@ -92,18 +130,31 @@ void processar_script(struct Fila_Comandos *geral, struct Fila_Comandos *f_pes, 
         char *cmd = desenfileirar(geral);
         trim(cmd);
         if (validar_comando(cmd)) {
-            char lower[512];
-            strncpy(lower, cmd, sizeof(lower) - 1);
-            lower[sizeof(lower) - 1] = '\0';
-            for (int i = 0; lower[i]; i++) lower[i] = (char)tolower((unsigned char)lower[i]);
+            char copia_comando[512];
+            strncpy(copia_comando, cmd, sizeof(copia_comando) - 1);
+            copia_comando[sizeof(copia_comando) - 1] = '\0';
+            for (int i = 0; copia_comando[i]; i++) copia_comando[i] = (char)tolower((unsigned char)copia_comando[i]);
+            
+            char *operacao = strtok(copia_comando, " \t(");
 
-            if (strstr(lower, "tipo_pet") != NULL) {
-                enfileirar(f_tipo, cmd);
-            } else if (strstr(lower, "pessoa") != NULL) {
-                enfileirar(f_pes, cmd);
-            } else if (strstr(lower, "pet") != NULL) {
-                enfileirar(f_pet, cmd);
+            if (strcmp(operacao, "select") == 0) {
+            strtok(NULL, " \t(");
             }
+            if (strcmp(operacao, "update") != 0) {
+            strtok(NULL, " \t(");
+            }
+            char *tabela = strtok(NULL, " \t(");
+
+            if (tabela != NULL && strcmp(tabela, "pet") == 0) {
+            enfileirar(f_pet, cmd);
+            } else if (tabela != NULL && strcmp(tabela, "pessoa") == 0) {
+            enfileirar(f_pes, cmd);
+            } else if (tabela != NULL && strcmp(tabela, "tipo_pet") == 0) {
+            enfileirar(f_tipo, cmd);
+            } else {
+            printf("[SCRIPT] Tabela invalida: %s\n", cmd);
+            }
+            
         } else {
             printf("[SCRIPT] Comando invalido descartado: %s\n", cmd);
         }
@@ -111,7 +162,7 @@ void processar_script(struct Fila_Comandos *geral, struct Fila_Comandos *f_pes, 
     }
 }
 
-static void parse_insert(const char *cmd, int tipo_entidade, struct No_Pessoa **lp, struct No_Tipo_Pet **ltp, struct No_Pet **lpet) {
+void insert(const char *cmd, int tipo_entidade, struct No_Pessoa **lp, struct No_Tipo_Pet **ltp, struct No_Pet **lpet) {
     const char *p1 = strchr(cmd, '(');
     const char *p2 = p1 ? strchr(p1 + 1, ')') : NULL;
     const char *p3 = p2 ? strchr(p2 + 1, '(') : NULL;
@@ -138,12 +189,15 @@ static void parse_insert(const char *cmd, int tipo_entidade, struct No_Pessoa **
         tok = strtok(NULL, ",");
     }
 
-    tok = strtok(vals_str, ",");
-    while (tok && n_vals < 10) {
-        limpar_aspas(tok);
-        vals[n_vals++] = tok;
-        tok = strtok(NULL, ",");
-    }
+    n_vals = separar_itens(vals_str, vals, 10);
+if (n_vals < 0) {
+    printf("[ERRO Sintaxe INSERT] Lista de valores invalida.\n");
+    return;
+}
+
+for (int i = 0; i < n_vals; i++) {
+    limpar_aspas(vals[i]);
+}
 
     if (n_cols != n_vals) {
         printf("[ERRO Sintaxe INSERT] Numero de colunas diferente dos valores.\n");
@@ -185,21 +239,21 @@ static void parse_insert(const char *cmd, int tipo_entidade, struct No_Pessoa **
     }
 }
 
-static void parse_update(const char *cmd, int tipo_entidade, struct No_Pessoa *lp, struct No_Tipo_Pet *ltp, struct No_Pet *lpet) {
+void update(const char *cmd, int tipo_entidade, struct No_Pessoa *lp, struct No_Tipo_Pet *ltp, struct No_Pet *lpet) {
     char copia[512];
     strncpy(copia, cmd, sizeof(copia) - 1);
     copia[sizeof(copia) - 1] = '\0';
 
-    char lower[512];
-    for (int i = 0; copia[i]; i++) lower[i] = (char)tolower((unsigned char)copia[i]);
-    lower[strlen(copia)] = '\0';
+    char copia_comando[512];
+    for (int i = 0; copia[i]; i++) copia_comando[i] = (char)tolower((unsigned char)copia[i]);
+    copia_comando[strlen(copia)] = '\0';
 
-    char *pos_set = strstr(lower, " set ");
-    char *pos_where = strstr(lower, " where ");
+    char *pos_set = strstr(copia_comando, " set ");
+    char *pos_where = strstr(copia_comando, " where ");
     if (!pos_set || !pos_where) return;
 
-    int offset_set = (int)(pos_set - lower) + 5;
-    int offset_where = (int)(pos_where - lower);
+    int offset_set = (int)(pos_set - copia_comando) + 5;
+    int offset_where = (int)(pos_where - copia_comando);
 
     char set_part[256], where_part[128];
     strncpy(set_part, copia + offset_set, offset_where - offset_set);
@@ -214,8 +268,15 @@ static void parse_update(const char *cmd, int tipo_entidade, struct No_Pessoa *l
     struct Tipo_Pet tp; memset(&tp, 0, sizeof(struct Tipo_Pet)); tp.codigo = codigo_where;
     struct Pet pt; memset(&pt, 0, sizeof(struct Pet)); pt.codigo = codigo_where;
 
-    char *pair = strtok(set_part, ",");
-    while (pair) {
+    char *pares[10];
+    int n_pares = separar_itens(set_part, pares, 10);
+    if (n_pares < 0) {
+    printf("[ERRO Sintaxe UPDATE] Lista de atribuicoes invalida.\n");
+    return;
+    }
+
+    for (int i = 0; i < n_pares; i++) {
+    char *pair = pares[i];
         char *eq = strchr(pair, '=');
         if (eq) {
             *eq = '\0';
@@ -232,8 +293,15 @@ static void parse_update(const char *cmd, int tipo_entidade, struct No_Pessoa *l
                 if (strcasecmp(campo, "nome") == 0) strcpy(p.nome, valor);
                 else if (strcasecmp(campo, "fone") == 0) strcpy(p.fone, valor);
                 else if (strcasecmp(campo, "endereco") == 0) strcpy(p.endereco, valor);
-                else if (strcasecmp(campo, "data_nascimento") == 0) strcpy(p.data_nascimento, valor);
-            } else if (tipo_entidade == 3) {
+                else if (strcasecmp(campo, "data_nascimento") == 0) {
+                    if(strlen(valor) != 10) {
+                        printf("[ERRO Validacao] Use dd/mm/yyyy na data de nascimento.\n");
+                        return;
+                    }
+                     strcpy(p.data_nascimento, valor);
+                }
+                } 
+                else if (tipo_entidade == 3) {
                 if (strcasecmp(campo, "nome") == 0) strcpy(pt.nome, valor);
                 else if (strcasecmp(campo, "codigo_cli") == 0 || strcasecmp(campo, "codigo_pes") == 0)
                     pt.codigo_pes = atoi(valor);
@@ -241,7 +309,7 @@ static void parse_update(const char *cmd, int tipo_entidade, struct No_Pessoa *l
                     pt.codigo_tipo_pet = atoi(valor);
             }
         }
-        pair = strtok(NULL, ",");
+        
     }
 
     if (tipo_entidade == 1) atualizar_tipo_pet(ltp, tp);
@@ -252,36 +320,38 @@ static void parse_update(const char *cmd, int tipo_entidade, struct No_Pessoa *l
 void executar_fila_operacoes(struct Fila_Comandos *f, int tipo_entidade, struct No_Pessoa **lp, struct No_Tipo_Pet **ltp, struct No_Pet **lpet) {
     while (!fila_vazia(f)) {
         char *cmd = desenfileirar(f);
-        char lower[512];
-        strncpy(lower, cmd, sizeof(lower) - 1);
-        lower[sizeof(lower) - 1] = '\0';
-        for (int i = 0; lower[i]; i++) lower[i] = (char)tolower((unsigned char)lower[i]);
+        char copia_comando[512];
+        strncpy(copia_comando, cmd, sizeof(copia_comando) - 1);
+        copia_comando[sizeof(copia_comando) - 1] = '\0';
+        for (int i = 0; copia_comando[i]; i++) copia_comando[i] = (char)tolower((unsigned char)copia_comando[i]);
 
-        if (strncmp(lower, "insert", 6) == 0) {
-            parse_insert(cmd, tipo_entidade, lp, ltp, lpet);
-        } else if (strncmp(lower, "update", 6) == 0) {
-            parse_update(cmd, tipo_entidade, *lp, *ltp, *lpet);
-        } else if (strncmp(lower, "delete", 6) == 0) {
-            char *eq = strchr(lower, '=');
+        if (strncmp(copia_comando, "insert", 6) == 0) {
+            insert(cmd, tipo_entidade, lp, ltp, lpet);
+        } else if (strncmp(copia_comando, "update", 6) == 0) {
+            update(cmd, tipo_entidade, *lp, *ltp, *lpet);
+        } else if (strncmp(copia_comando, "delete", 6) == 0) {
+            char *eq = strchr(copia_comando, '=');
             if (eq) {
                 int codigo = atoi(eq + 1);
                 if (tipo_entidade == 1) remover_tipo_pet(ltp, codigo, *lpet);
                 else if (tipo_entidade == 2) remover_pessoa(lp, codigo, *lpet);
                 else if (tipo_entidade == 3) remover_pet(lpet, codigo);
             }
-        } else if (strncmp(lower, "select", 6) == 0) {
-            if (strstr(lower, "order by") != NULL) {
+        } else if (strncmp(copia_comando, "select", 6) == 0) {
+            char *where = strstr(copia_comando, "where");
+
+            if (where != NULL) {
+                char *eq = strchr(where, '=');
+                if (eq != NULL) {
+                 int codigo = atoi(eq + 1);
+                if (tipo_entidade == 1) imprimir_tipo_pet_codigo(*ltp, codigo);
+                else if (tipo_entidade == 2) imprimir_pessoa_codigo(*lp, codigo);
+                else if (tipo_entidade == 3) imprimir_pet_codigo(*lpet, codigo);
+                }   
+            } else if (strstr(copia_comando, "order by") != NULL) {
                 if (tipo_entidade == 1) listar_tipos_pet_arvore(*ltp);
                 else if (tipo_entidade == 2) listar_pessoas_arvore(*lp);
                 else if (tipo_entidade == 3) listar_pets_arvore(*lpet);
-            } else if (strstr(lower, "where") != NULL) {
-                char *eq = strchr(lower, '=');
-                if (eq) {
-                    int codigo = atoi(eq + 1);
-                    if (tipo_entidade == 1) imprimir_tipo_pet_codigo(*ltp, codigo);
-                    else if (tipo_entidade == 2) imprimir_pessoa_codigo(*lp, codigo);
-                    else if (tipo_entidade == 3) imprimir_pet_codigo(*lpet, codigo);
-                }
             }
         }
         free(cmd);
@@ -295,3 +365,4 @@ void liberar_fila(struct Fila_Comandos *f) {
     }
     free(f);
 }
+
