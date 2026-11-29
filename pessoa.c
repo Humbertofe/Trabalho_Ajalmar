@@ -150,12 +150,16 @@ void imprimir_pessoa_codigo(struct No_Pessoa *lista, int codigo) {
            p->info.data_nascimento);
 }
 
-void listar_pessoas_arvore(struct No_Pessoa *lista) {
+void listar_pessoas_arvore(struct No_Pessoa *lista, int filtro_codigo) {
     struct No_Arvore *raiz = NULL;
     struct No_Pessoa *atual = lista;
     char buffer[400];
 
     while (atual) {
+        if (filtro_codigo != 0 && atual->info.codigo != filtro_codigo) {
+            atual = atual->prox;
+            continue;
+        }
         snprintf(buffer, sizeof(buffer), "ID: %d | Nome: %s | Fone: %s | Endereco: %s | Nasc: %s",
                  atual->info.codigo, atual->info.nome,
                  strlen(atual->info.fone) ? atual->info.fone : "-",
