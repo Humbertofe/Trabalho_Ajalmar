@@ -25,7 +25,7 @@ int inserir_tipo_pet(struct No_Tipo_Pet **lista, struct Tipo_Pet tp);
 int atualizar_tipo_pet(struct No_Tipo_Pet *lista, struct Tipo_Pet tp);
 int remover_tipo_pet(struct No_Tipo_Pet **lista, int codigo, struct No_Pet *lista_pets);
 void imprimir_tipo_pet_codigo(struct No_Tipo_Pet *lista, int codigo);
-void listar_tipos_pet_arvore(struct No_Tipo_Pet *lista);
+void listar_tipos_pet_arvore(struct No_Tipo_Pet *lista, int filtro_codigo);
 void liberar_tipos_pet(struct No_Tipo_Pet *lista);
 
 #endif
