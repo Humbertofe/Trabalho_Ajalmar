@@ -111,12 +111,16 @@ void imprimir_tipo_pet_codigo(struct No_Tipo_Pet *lista, int codigo) {
     printf("[SELECT TipoPet] ID: %d | Descricao: %s\n", tp->info.codigo, tp->info.descricao);
 }
 
-void listar_tipos_pet_arvore(struct No_Tipo_Pet *lista) {
+void listar_tipos_pet_arvore(struct No_Tipo_Pet *lista, int filtro_codigo) {
     struct No_Arvore *raiz = NULL;
     struct No_Tipo_Pet *atual = lista;
     char buffer[300];
 
     while (atual) {
+        if (filtro_codigo != 0 && atual->info.codigo != filtro_codigo) {
+            atual = atual->prox;
+            continue;
+        }
         snprintf(buffer, sizeof(buffer), "ID: %d | Descricao: %s",
                  atual->info.codigo, atual->info.descricao);
         raiz = inserir_arvore(raiz, atual->info.descricao, buffer);
