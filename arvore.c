@@ -1,3 +1,10 @@
+#ifdef _WIN32
+#include <string.h>
+#define strcasecmp _stricmp
+#else
+#include <strings.h>
+#endif
+
 #include "arvore.h"
 
 struct No_Arvore* inserir_arvore(struct No_Arvore *raiz, const char *chave, const char *detalhe){
@@ -46,6 +53,8 @@ void liberar_arvore(struct No_Arvore *raiz) {
     if (raiz != NULL) {
         liberar_arvore(raiz->esq);
         liberar_arvore(raiz->dir);
+        free(raiz->chave);
+        free(raiz->detalhe);
         free(raiz);
     }
 }
