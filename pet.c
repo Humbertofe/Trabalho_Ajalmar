@@ -102,27 +102,36 @@ int inserir_pet(struct No_Pet **lista, struct Pet p, struct No_Pessoa *lp, struc
 
 int atualizar_pet(struct No_Pet *lista, struct Pet p, struct No_Pessoa *lp, struct No_Tipo_Pet *ltp) {
     struct No_Pet *node = buscar_pet(lista, p.codigo);
-    if (!node) {
+
+    if (node == NULL) {
         printf("[ERRO] Pet %d nao encontrado para atualizacao.\n", p.codigo);
         return 0;
     }
+
+    if (p.codigo_pes > 0 && buscar_pessoa(lp, p.codigo_pes) == NULL) {
+        printf("[ERRO FK] Atualizacao negada: Pessoa ID %d nao existe.\n",
+               p.codigo_pes);
+        return 0;
+    }
+
+    if (p.codigo_tipo_pet > 0 && buscar_tipo_pet(ltp, p.codigo_tipo_pet) == NULL) {
+        printf("[ERRO FK] Atualizacao negada: TipoPet ID %d nao existe.\n",
+               p.codigo_tipo_pet);
+        return 0;
+    }
+
     if (p.codigo_pes > 0) {
-        if (buscar_pessoa(lp, p.codigo_pes) == NULL) {
-            printf("[ERRO FK] Atualizacao negada: Pessoa ID %d nao existe.\n", p.codigo_pes);
-            return 0;
-        }
         node->info.codigo_pes = p.codigo_pes;
     }
+
     if (p.codigo_tipo_pet > 0) {
-        if (buscar_tipo_pet(ltp, p.codigo_tipo_pet) == NULL) {
-            printf("[ERRO FK] Atualizacao negada: TipoPet ID %d nao existe.\n", p.codigo_tipo_pet);
-            return 0;
-        }
         node->info.codigo_tipo_pet = p.codigo_tipo_pet;
     }
-    if (strlen(p.nome) > 0) {
+
+    if (p.nome[0] != '\0') {
         strcpy(node->info.nome, p.nome);
     }
+
     printf("[OK] Pet %d atualizado.\n", p.codigo);
     return 1;
 }
