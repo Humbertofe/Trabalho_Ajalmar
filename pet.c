@@ -161,12 +161,16 @@ void imprimir_pet_codigo(struct No_Pet *lista, int codigo) {
            pt->info.codigo, pt->info.nome, pt->info.codigo_pes, pt->info.codigo_tipo_pet);
 }
 
-void listar_pets_arvore(struct No_Pet *lista) {
+void listar_pets_arvore(struct No_Pet *lista, int filtro_codigo) {
     struct No_Arvore *raiz = NULL;
     struct No_Pet *atual = lista;
     char buffer[300];
 
     while (atual) {
+        if (filtro_codigo != 0 && atual->info.codigo != filtro_codigo) {
+            atual = atual->prox;
+            continue;
+        }
         snprintf(buffer, sizeof(buffer), "ID Pet: %d | Nome: %s | Dono ID: %d | Tipo ID: %d",
                  atual->info.codigo, atual->info.nome, atual->info.codigo_pes, atual->info.codigo_tipo_pet);
         raiz = inserir_arvore(raiz, atual->info.nome, buffer);
