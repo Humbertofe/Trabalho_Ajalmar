@@ -10,7 +10,7 @@
 #include "pet.h"
 
 struct No_Comando {
-    char comando[512];
+    char *comando;
     struct No_Comando *prox;
 };
 
