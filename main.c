@@ -1,3 +1,10 @@
+#ifdef _WIN32
+#include <string.h>
+#define strcasecmp _stricmp
+#else
+#include <strings.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -5,6 +12,21 @@
 #include "tipo_pet.h"
 #include "pet.h"
 #include "fila.h"
+
+int ler_linha_comando(FILE *entrada, char *linha, int tamanho) {
+    if (!fgets(linha, tamanho, entrada)) return 0;
+    if (!strchr(linha, '\n')) {
+        int c = fgetc(entrada);
+        if (c != '\n' && c != EOF) {
+            while (c != '\n' && c != EOF) c = fgetc(entrada);
+            printf("[ERRO] Comando muito longo. Linha descartada.\n");
+            linha[0] = '\0';
+            return 1;
+        }
+    }
+    linha[strcspn(linha, "\r\n")] = '\0';
+    return 1;
+}
 
 void carregar_script_arquivo(struct Fila_Comandos *f, const char *caminho) {
     FILE *file = fopen(caminho, "r");
@@ -14,8 +36,7 @@ void carregar_script_arquivo(struct Fila_Comandos *f, const char *caminho) {
     }
     char linha[512];
     int count = 0;
-    while (fgets(linha, sizeof(linha), file)) {
-        linha[strcspn(linha, "\r\n")] = '\0';
+    while (ler_linha_comando(file, linha, sizeof(linha))) {
         if (strlen(linha) > 0) {
             enfileirar(f, linha);
             count++;
@@ -30,8 +51,7 @@ void ler_script_usuario(struct Fila_Comandos *f) {
     printf("\nDigite os comandos SQL (digite 'FIM' em uma linha para executar):\n");
     while (1) {
         printf("SQL> ");
-        if (!fgets(linha, sizeof(linha), stdin)) break;
-        linha[strcspn(linha, "\r\n")] = '\0';
+        if (!ler_linha_comando(stdin, linha, sizeof(linha))) break;
         if (strcasecmp(linha, "FIM") == 0) break;
         if (strlen(linha) > 0) {
             enfileirar(f, linha);
