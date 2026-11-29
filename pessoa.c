@@ -48,11 +48,35 @@ struct No_Pessoa* buscar_pessoa(struct No_Pessoa *lista, int codigo) {
     return NULL;
 }
 
+int formato_data(const char *data){
+    if (strlen(data) != 10) {
+        return 0;
+    }
+
+    for (int i = 0; i < 10; i++){
+        if (i == 2 || i == 5){
+            if (data[i] != '/'){
+                return 0;
+            }
+        } else if (data[i] < '0' || data [i] > '9'){
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
 int inserir_pessoa(struct No_Pessoa **lista, struct Pessoa p) {
     if (p.codigo <= 0 || strlen(p.nome) == 0 || strlen(p.data_nascimento) == 0) {
         printf("[ERRO Validacao] Pessoa deve ter codigo, nome e data_nascimento obrigatorios.\n");
         return 0;
     }
+
+    if(!formato_data(p.data_nascimento)) {
+        printf("[ERRO Validacao] Use dd/mm/yyyy na data de nascimento.\n");
+        return 0;
+    }
+
     if (buscar_pessoa(*lista, p.codigo) != NULL) {
         printf("[ERRO Integridade] Codigo Pessoa %d ja existe.\n", p.codigo);
         return 0;
@@ -78,6 +102,12 @@ int atualizar_pessoa(struct No_Pessoa *lista, struct Pessoa p) {
         printf("[ERRO] Pessoa %d nao encontrada para atualizacao.\n", p.codigo);
         return 0;
     }
+
+    if (p.data_nascimento[0] != '\0' && !formato_data(p.data_nascimento)) {
+        printf("[ERRO Validacao] Use dd/mm/yyyy na data de nascimento.\n");
+        return 0;
+    }
+    
     if (strlen(p.nome) > 0) strcpy(node->info.nome, p.nome);
     if (strlen(p.fone) > 0) strcpy(node->info.fone, p.fone);
     if (strlen(p.endereco) > 0) strcpy(node->info.endereco, p.endereco);
@@ -123,7 +153,7 @@ void imprimir_pessoa_codigo(struct No_Pessoa *lista, int codigo) {
 void listar_pessoas_arvore(struct No_Pessoa *lista) {
     struct No_Arvore *raiz = NULL;
     struct No_Pessoa *atual = lista;
-    char buffer[300];
+    char buffer[400];
 
     while (atual) {
         snprintf(buffer, sizeof(buffer), "ID: %d | Nome: %s | Fone: %s | Endereco: %s | Nasc: %s",
