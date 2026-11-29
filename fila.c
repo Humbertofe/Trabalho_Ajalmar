@@ -1,4 +1,13 @@
+#ifdef _WIN32
+#include <string.h>
+#define strcasecmp _stricmp
+#else
+#include <strings.h>
+#endif
+
 #include "fila.h"
+#include <errno.h>
+#include <limits.h>
 
 void trim(char *str) {
     char *start = str;
@@ -162,159 +171,175 @@ void processar_script(struct Fila_Comandos *geral, struct Fila_Comandos *f_pes, 
     }
 }
 
+int ler_codigo(const char *texto, int *codigo) {
+    char *fim;
+    errno = 0;
+    long numero = strtol(texto, &fim, 10);
+    if (fim == texto || *fim != '\0' || errno == ERANGE || numero <= 0 || numero > INT_MAX) {
+        printf("[ERRO] Informe um codigo inteiro positivo.\n");
+        return 0;
+    }
+    *codigo = (int)numero;
+    return 1;
+}
+
+int ler_filtro(char *condicao, int *codigo) {
+    char *igual = strchr(condicao, '=');
+    if (igual) {
+        *igual = '\0';
+        trim(condicao);
+        trim(igual + 1);
+        if (strcasecmp(condicao, "codigo") == 0) return ler_codigo(igual + 1, codigo);
+    }
+    printf("[ERRO] Use WHERE codigo = numero.\n");
+    return 0;
+}
+
+int copiar_texto(char *destino, size_t capacidade, const char *valor) {
+    if (strlen(valor) >= capacidade) {
+        printf("[ERRO] Texto maior que o campo permite.\n");
+        return 0;
+    }
+    strcpy(destino, valor);
+    return 1;
+}
+
+int preencher_pessoa(struct Pessoa *registro, const char *campo, const char *valor) {
+    if (strcasecmp(campo, "nome") == 0)
+        return copiar_texto(registro->nome, sizeof(registro->nome), valor);
+    if (strcasecmp(campo, "fone") == 0)
+        return copiar_texto(registro->fone, sizeof(registro->fone), valor);
+    if (strcasecmp(campo, "endereco") == 0)
+        return copiar_texto(registro->endereco, sizeof(registro->endereco), valor);
+    if (strcasecmp(campo, "data_nascimento") == 0 && strlen(valor) != 10) {
+        printf("[ERRO Validacao] Use dd/mm/yyyy na data de nascimento.\n");
+        return 0;
+    }
+    if (strcasecmp(campo, "data_nascimento") == 0)
+        return copiar_texto(registro->data_nascimento, sizeof(registro->data_nascimento), valor);
+    printf("[ERRO] Campo desconhecido: %s\n", campo);
+    return 0;
+}
+
+int preencher_tipo(struct Tipo_Pet *registro, const char *campo, const char *valor) {
+    if (strcasecmp(campo, "descricao") == 0 || strcasecmp(campo, "nome") == 0)
+        return copiar_texto(registro->descricao, sizeof(registro->descricao), valor);
+    printf("[ERRO] Campo desconhecido: %s\n", campo);
+    return 0;
+}
+
+int preencher_pet(struct Pet *registro, const char *campo, const char *valor) {
+    if (strcasecmp(campo, "nome") == 0)
+        return copiar_texto(registro->nome, sizeof(registro->nome), valor);
+    if (strcasecmp(campo, "codigo_pes") == 0 || strcasecmp(campo, "codigo_cli") == 0)
+        return ler_codigo(valor, &registro->codigo_pes);
+    if (strcasecmp(campo, "codigo_tipo_pet") == 0 || strcasecmp(campo, "codigo_tipo") == 0)
+        return ler_codigo(valor, &registro->codigo_tipo_pet);
+    printf("[ERRO] Campo desconhecido: %s\n", campo);
+    return 0;
+}
+
 void insert(const char *cmd, int tipo_entidade, struct No_Pessoa **lp, struct No_Tipo_Pet **ltp, struct No_Pet **lpet) {
-    const char *p1 = strchr(cmd, '(');
-    const char *p2 = p1 ? strchr(p1 + 1, ')') : NULL;
-    const char *p3 = p2 ? strchr(p2 + 1, '(') : NULL;
-    const char *p4 = p3 ? strrchr(p3 + 1, ')') : NULL;
-
-    if (!p1 || !p2 || !p3 || !p4) {
-        printf("[ERRO Sintaxe INSERT] %s\n", cmd);
-        return;
-    }
-
-    char cols_str[256], vals_str[256];
-    strncpy(cols_str, p1 + 1, p2 - p1 - 1);
-    cols_str[p2 - p1 - 1] = '\0';
-    strncpy(vals_str, p3 + 1, p4 - p3 - 1);
-    vals_str[p4 - p3 - 1] = '\0';
-
-    char *cols[10], *vals[10];
-    int n_cols = 0, n_vals = 0;
-
-    char *tok = strtok(cols_str, ",");
-    while (tok && n_cols < 10) {
-        trim(tok);
-        cols[n_cols++] = tok;
-        tok = strtok(NULL, ",");
-    }
-
-    n_vals = separar_itens(vals_str, vals, 10);
-if (n_vals < 0) {
-    printf("[ERRO Sintaxe INSERT] Lista de valores invalida.\n");
-    return;
-}
-
-for (int i = 0; i < n_vals; i++) {
-    limpar_aspas(vals[i]);
-}
-
-    if (n_cols != n_vals) {
-        printf("[ERRO Sintaxe INSERT] Numero de colunas diferente dos valores.\n");
-        return;
-    }
-
-    if (tipo_entidade == 1) {
-        struct Tipo_Pet tp;
-        memset(&tp, 0, sizeof(struct Tipo_Pet));
-        for (int i = 0; i < n_cols; i++) {
-            if (strcasecmp(cols[i], "codigo") == 0) tp.codigo = atoi(vals[i]);
-            else if (strcasecmp(cols[i], "descricao") == 0 || strcasecmp(cols[i], "nome") == 0)
-                strncpy(tp.descricao, vals[i], sizeof(tp.descricao) - 1);
-        }
-        inserir_tipo_pet(ltp, tp);
-    } else if (tipo_entidade == 2) {
-        struct Pessoa p;
-        memset(&p, 0, sizeof(struct Pessoa));
-        for (int i = 0; i < n_cols; i++) {
-            if (strcasecmp(cols[i], "codigo") == 0) p.codigo = atoi(vals[i]);
-            else if (strcasecmp(cols[i], "nome") == 0) strncpy(p.nome, vals[i], sizeof(p.nome) - 1);
-            else if (strcasecmp(cols[i], "fone") == 0) strncpy(p.fone, vals[i], sizeof(p.fone) - 1);
-            else if (strcasecmp(cols[i], "endereco") == 0) strncpy(p.endereco, vals[i], sizeof(p.endereco) - 1);
-            else if (strcasecmp(cols[i], "data_nascimento") == 0) strncpy(p.data_nascimento, vals[i], sizeof(p.data_nascimento) - 1);
-        }
-        inserir_pessoa(lp, p);
-    } else if (tipo_entidade == 3) {
-        struct Pet pt;
-        memset(&pt, 0, sizeof(struct Pet));
-        for (int i = 0; i < n_cols; i++) {
-            if (strcasecmp(cols[i], "codigo") == 0) pt.codigo = atoi(vals[i]);
-            else if (strcasecmp(cols[i], "codigo_cli") == 0 || strcasecmp(cols[i], "codigo_pes") == 0)
-                pt.codigo_pes = atoi(vals[i]);
-            else if (strcasecmp(cols[i], "nome") == 0) strncpy(pt.nome, vals[i], sizeof(pt.nome) - 1);
-            else if (strcasecmp(cols[i], "codigo_tipo") == 0 || strcasecmp(cols[i], "codigo_tipo_pet") == 0)
-                pt.codigo_tipo_pet = atoi(vals[i]);
-        }
-        inserir_pet(lpet, pt, *lp, *ltp);
-    }
-}
-
-void update(const char *cmd, int tipo_entidade, struct No_Pessoa *lp, struct No_Tipo_Pet *ltp, struct No_Pet *lpet) {
     char copia[512];
-    strncpy(copia, cmd, sizeof(copia) - 1);
-    copia[sizeof(copia) - 1] = '\0';
-
-    char copia_comando[512];
-    for (int i = 0; copia[i]; i++) copia_comando[i] = (char)tolower((unsigned char)copia[i]);
-    copia_comando[strlen(copia)] = '\0';
-
-    char *pos_set = strstr(copia_comando, " set ");
-    char *pos_where = strstr(copia_comando, " where ");
-    if (!pos_set || !pos_where) return;
-
-    int offset_set = (int)(pos_set - copia_comando) + 5;
-    int offset_where = (int)(pos_where - copia_comando);
-
-    char set_part[256], where_part[128];
-    strncpy(set_part, copia + offset_set, offset_where - offset_set);
-    set_part[offset_where - offset_set] = '\0';
-    strcpy(where_part, copia + offset_where + 7);
-
-    int codigo_where = 0;
-    char *eq_where = strchr(where_part, '=');
-    if (eq_where) codigo_where = atoi(eq_where + 1);
-
-    struct Pessoa p; memset(&p, 0, sizeof(struct Pessoa)); p.codigo = codigo_where;
-    struct Tipo_Pet tp; memset(&tp, 0, sizeof(struct Tipo_Pet)); tp.codigo = codigo_where;
-    struct Pet pt; memset(&pt, 0, sizeof(struct Pet)); pt.codigo = codigo_where;
-
-    char *pares[10];
-    int n_pares = separar_itens(set_part, pares, 10);
-    if (n_pares < 0) {
-    printf("[ERRO Sintaxe UPDATE] Lista de atribuicoes invalida.\n");
-    return;
+    if (!copiar_texto(copia, sizeof(copia), cmd)) return;
+    char *p1 = strchr(copia, '(');
+    char *p2 = p1 ? strchr(p1 + 1, ')') : NULL;
+    char *p3 = p2 ? strchr(p2 + 1, '(') : NULL;
+    char *p4 = p3 ? strrchr(p3 + 1, ')') : NULL;
+    if (!p4) {
+        printf("[ERRO Sintaxe INSERT] Confira os parenteses.\n");
+        return;
+    }
+    *p2 = '\0';
+    *p4 = '\0';
+    char *colunas[10], *valores[10];
+    int total = separar_itens(p1 + 1, colunas, 10);
+    if (total < 1 || total != separar_itens(p3 + 1, valores, 10)) {
+        printf("[ERRO Sintaxe INSERT] Confira as colunas e os valores.\n");
+        return;
     }
 
-    for (int i = 0; i < n_pares; i++) {
-    char *pair = pares[i];
-        char *eq = strchr(pair, '=');
-        if (eq) {
-            *eq = '\0';
-            char campo[64], valor[150];
-            strcpy(campo, pair);
-            strcpy(valor, eq + 1);
-            trim(campo);
-            limpar_aspas(valor);
+    struct Pessoa pessoa = {0};
+    struct Tipo_Pet tipo = {0};
+    struct Pet pet = {0};
+    int codigo = 0;
+    for (int i = 0; i < total; i++) {
+        char *campo = colunas[i], *valor = valores[i];
+        limpar_aspas(valor);
+        if (strcasecmp(campo, "codigo") == 0) {
+            if (!ler_codigo(valor, &codigo)) return;
+        } else if (tipo_entidade == 1) {
+            if (!preencher_tipo(&tipo, campo, valor)) return;
+        } else if (tipo_entidade == 2) {
+            if (!preencher_pessoa(&pessoa, campo, valor)) return;
+        } else if (!preencher_pet(&pet, campo, valor)) return;
+    }
+    if (tipo_entidade == 1) {
+        tipo.codigo = codigo;
+        inserir_tipo_pet(ltp, tipo);
+    } else if (tipo_entidade == 2) {
+        pessoa.codigo = codigo;
+        inserir_pessoa(lp, pessoa);
+    } else {
+        pet.codigo = codigo;
+        inserir_pet(lpet, pet, *lp, *ltp);
+    }
+}
 
-            if (tipo_entidade == 1) {
-                if (strcasecmp(campo, "descricao") == 0 || strcasecmp(campo, "nome") == 0)
-                    strcpy(tp.descricao, valor);
-            } else if (tipo_entidade == 2) {
-                if (strcasecmp(campo, "nome") == 0) strcpy(p.nome, valor);
-                else if (strcasecmp(campo, "fone") == 0) strcpy(p.fone, valor);
-                else if (strcasecmp(campo, "endereco") == 0) strcpy(p.endereco, valor);
-                else if (strcasecmp(campo, "data_nascimento") == 0) {
-                    if(strlen(valor) != 10) {
-                        printf("[ERRO Validacao] Use dd/mm/yyyy na data de nascimento.\n");
-                        return;
-                    }
-                     strcpy(p.data_nascimento, valor);
-                }
-                } 
-                else if (tipo_entidade == 3) {
-                if (strcasecmp(campo, "nome") == 0) strcpy(pt.nome, valor);
-                else if (strcasecmp(campo, "codigo_cli") == 0 || strcasecmp(campo, "codigo_pes") == 0)
-                    pt.codigo_pes = atoi(valor);
-                else if (strcasecmp(campo, "codigo_tipo") == 0 || strcasecmp(campo, "codigo_tipo_pet") == 0)
-                    pt.codigo_tipo_pet = atoi(valor);
-            }
+char *localizar_where(char *texto) {
+    char aspas = '\0';
+    for (char *p = texto; *p; p++) {
+        if (aspas) {
+            if (*p == aspas) aspas = '\0';
+        } else if (*p == '\'' || *p == '"') {
+            aspas = *p;
+        } else if (strncmp(p, " where ", 7) == 0) {
+            return p;
         }
-        
+    }
+    return NULL;
+}
+
+void update(char *cmd, char *copia_comando, int tipo_entidade, struct No_Pessoa *lp, struct No_Tipo_Pet *ltp, struct No_Pet *lpet) {
+    char *set = strstr(copia_comando, " set ");
+    char *where = set ? localizar_where(set + 5) : NULL;
+    if (!where) {
+        printf("[ERRO Sintaxe UPDATE] Confira SET e WHERE.\n");
+        return;
+    }
+    int codigo;
+    if (!ler_filtro(where + 7, &codigo)) return;
+    cmd[where - copia_comando] = '\0';
+    char *pares[10];
+    int total = separar_itens(cmd + (set - copia_comando) + 5, pares, 10);
+    if (total < 1) {
+        printf("[ERRO Sintaxe UPDATE] Confira a lista de campos.\n");
+        return;
     }
 
-    if (tipo_entidade == 1) atualizar_tipo_pet(ltp, tp);
-    else if (tipo_entidade == 2) atualizar_pessoa(lp, p);
-    else if (tipo_entidade == 3) atualizar_pet(lpet, pt, lp, ltp);
+    struct Pessoa pessoa = {.codigo = codigo};
+    struct Tipo_Pet tipo = {.codigo = codigo};
+    struct Pet pet = {.codigo = codigo};
+    for (int i = 0; i < total; i++) {
+        char *campo = pares[i];
+        char *igual = strchr(campo, '=');
+        if (!igual) {
+            printf("[ERRO Sintaxe UPDATE] Use campo = valor.\n");
+            return;
+        }
+        *igual = '\0';
+        char *valor = igual + 1;
+        trim(campo);
+        limpar_aspas(valor);
+        if (tipo_entidade == 1) {
+            if (!preencher_tipo(&tipo, campo, valor)) return;
+        } else if (tipo_entidade == 2) {
+            if (!preencher_pessoa(&pessoa, campo, valor)) return;
+        } else if (!preencher_pet(&pet, campo, valor)) return;
+    }
+    if (tipo_entidade == 1) atualizar_tipo_pet(ltp, tipo);
+    else if (tipo_entidade == 2) atualizar_pessoa(lp, pessoa);
+    else atualizar_pet(lpet, pet, lp, ltp);
 }
 
 void executar_fila_operacoes(struct Fila_Comandos *f, int tipo_entidade, struct No_Pessoa **lp, struct No_Tipo_Pet **ltp, struct No_Pet **lpet) {
@@ -328,30 +353,42 @@ void executar_fila_operacoes(struct Fila_Comandos *f, int tipo_entidade, struct 
         if (strncmp(copia_comando, "insert", 6) == 0) {
             insert(cmd, tipo_entidade, lp, ltp, lpet);
         } else if (strncmp(copia_comando, "update", 6) == 0) {
-            update(cmd, tipo_entidade, *lp, *ltp, *lpet);
+            update(cmd, copia_comando, tipo_entidade, *lp, *ltp, *lpet);
         } else if (strncmp(copia_comando, "delete", 6) == 0) {
-            char *eq = strchr(copia_comando, '=');
-            if (eq) {
-                int codigo = atoi(eq + 1);
+            char *where = strstr(copia_comando, " where ");
+            int codigo;
+            if (where && ler_filtro(where + 7, &codigo)) {
                 if (tipo_entidade == 1) remover_tipo_pet(ltp, codigo, *lpet);
                 else if (tipo_entidade == 2) remover_pessoa(lp, codigo, *lpet);
-                else if (tipo_entidade == 3) remover_pet(lpet, codigo);
+                else remover_pet(lpet, codigo);
             }
         } else if (strncmp(copia_comando, "select", 6) == 0) {
-            char *where = strstr(copia_comando, "where");
-
-            if (where != NULL) {
-                char *eq = strchr(where, '=');
-                if (eq != NULL) {
-                 int codigo = atoi(eq + 1);
+            char *ordem = strstr(copia_comando, " order by ");
+            int codigo = 0;
+            if (ordem) {
+                char *campo = ordem + 10;
+                trim(campo);
+                if (strcmp(campo, "nome") != 0 &&
+                    !(tipo_entidade == 1 && strcmp(campo, "descricao") == 0)) {
+                    printf("[ERRO] Campo de ordenacao invalido.\n");
+                    free(cmd);
+                    continue;
+                }
+                *ordem = '\0';
+            }
+            char *where = strstr(copia_comando, " where ");
+            if (where && !ler_filtro(where + 7, &codigo)) {
+                free(cmd);
+                continue;
+            }
+            if (ordem) {
+                if (tipo_entidade == 1) listar_tipos_pet_arvore(*ltp, codigo);
+                else if (tipo_entidade == 2) listar_pessoas_arvore(*lp, codigo);
+                else listar_pets_arvore(*lpet, codigo);
+            } else if (where) {
                 if (tipo_entidade == 1) imprimir_tipo_pet_codigo(*ltp, codigo);
                 else if (tipo_entidade == 2) imprimir_pessoa_codigo(*lp, codigo);
-                else if (tipo_entidade == 3) imprimir_pet_codigo(*lpet, codigo);
-                }   
-            } else if (strstr(copia_comando, "order by") != NULL) {
-                if (tipo_entidade == 1) listar_tipos_pet_arvore(*ltp);
-                else if (tipo_entidade == 2) listar_pessoas_arvore(*lp);
-                else if (tipo_entidade == 3) listar_pets_arvore(*lpet);
+                else imprimir_pet_codigo(*lpet, codigo);
             }
         }
         free(cmd);
@@ -365,4 +402,3 @@ void liberar_fila(struct Fila_Comandos *f) {
     }
     free(f);
 }
-
