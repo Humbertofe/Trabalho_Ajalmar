@@ -1,20 +1,30 @@
 #include "arvore.h"
 
-struct No_Arvore* inserir_arvore(struct No_Arvore *raiz, const char *chave, const char *detalhe) {
+struct No_Arvore* inserir_arvore(struct No_Arvore *raiz, const char *chave, const char *detalhe){
     if (raiz == NULL) {
-        struct No_Arvore *novo = (struct No_Arvore*) malloc(sizeof(struct No_Arvore));
+        struct No_Arvore *novo = malloc(sizeof(struct No_Arvore));
         if (novo == NULL) {
             printf("[ERRO] Falha de alocacao de memoria na Arvore.\n");
             exit(1);
         }
-        strncpy(novo->chave, chave, sizeof(novo->chave) - 1);
-        novo->chave[sizeof(novo->chave) - 1] = '\0';
-        strncpy(novo->detalhe, detalhe, sizeof(novo->detalhe) - 1);
-        novo->detalhe[sizeof(novo->detalhe) - 1] = '\0';
+        novo->chave = malloc(strlen(chave) + 1);
+        novo->detalhe = malloc(strlen(detalhe) + 1);
+
+        if (novo->chave == NULL || novo->detalhe == NULL){
+            free(novo->chave);
+            free(novo->detalhe);
+            free(novo);
+            printf("[ERRO] Falha de alocacao dos textos da arvore.\n");
+            exit(1);
+        }    
+        strcpy(novo->chave, chave);
+        strcpy(novo->detalhe, detalhe);
         novo->esq = NULL;
         novo->dir = NULL;
         return novo;
+        
     }
+
 
     if (strcasecmp(chave, raiz->chave) < 0) {
         raiz->esq = inserir_arvore(raiz->esq, chave, detalhe);
