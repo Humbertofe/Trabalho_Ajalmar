@@ -24,7 +24,7 @@ int inserir_pessoa(struct No_Pessoa **lista, struct Pessoa p);
 int atualizar_pessoa(struct No_Pessoa *lista, struct Pessoa p);
 int remover_pessoa(struct No_Pessoa **lista, int codigo, struct No_Pet *lista_pets);
 void imprimir_pessoa_codigo(struct No_Pessoa *lista, int codigo);
-void listar_pessoas_arvore(struct No_Pessoa *lista);
+void listar_pessoas_arvore(struct No_Pessoa *lista, int filtro_codigo);
 void liberar_pessoas(struct No_Pessoa *lista);
 
 #endif
