@@ -6,6 +6,7 @@
 #include <string.h>
 
 struct No_Arvore {
+    int altura;
     char *chave;
     char *detalhe;
     struct No_Arvore *esq;
