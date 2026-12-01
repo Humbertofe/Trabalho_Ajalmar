@@ -1,42 +1,45 @@
+#include <errno.h>
 #include "pessoa.h"
 #include "pet.h"
 #include "arvore.h"
+#include "fila.h"
 
-struct No_Pessoa* carregar_pessoas(const char *arquivo) {
+int carregar_pessoas(const char *arquivo, struct No_Pessoa **lista, int opcional) {
     FILE *f = fopen(arquivo, "rb");
-    if (!f) return NULL;
-
-    struct No_Pessoa *inicio = NULL, *fim = NULL;
-    struct Pessoa p;
-    while (fread(&p, sizeof(struct Pessoa), 1, f) == 1) {
-        struct No_Pessoa *novo = (struct No_Pessoa*) malloc(sizeof(struct No_Pessoa));
-        if (!novo) {
-            printf("[ERRO] Falha de alocacao ao carregar pessoas.\n");
-            exit(1);
+    if (!f) return opcional && errno == ENOENT;
+    struct No_Pessoa *fim = NULL;
+    struct Pessoa r;
+    size_t n;
+    int ok = 1;
+    while ((n = fread(&r, 1, sizeof r, f)) != 0) {
+        if (n != sizeof r || !memchr(r.nome, 0, sizeof r.nome) || !memchr(r.fone, 0, sizeof r.fone) || !memchr(r.endereco, 0, sizeof r.endereco) || !memchr(r.data_nascimento, 0, sizeof r.data_nascimento) ||
+            r.codigo <= 0 || !r.nome[0] || !formato_data(r.data_nascimento) || buscar_pessoa(*lista, r.codigo)) {
+            ok = 0;
+            break;
         }
-        novo->info = p;
-        novo->prox = NULL;
+        struct No_Pessoa *novo = malloc(sizeof *novo);
+        if (!novo) { ok = 0; break; }
+        novo->info = r;
         novo->ant = fim;
+        novo->prox = NULL;
         if (fim) fim->prox = novo;
-        else inicio = novo;
+        else *lista = novo;
         fim = novo;
     }
-    fclose(f);
-    return inicio;
+    if (ferror(f)) ok = 0;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
 }
 
-void salvar_pessoas(const char *arquivo, struct No_Pessoa *lista) {
+int salvar_pessoas(const char *arquivo, struct No_Pessoa *lista) {
     FILE *f = fopen(arquivo, "wb");
-    if (!f) {
-        printf("[ERRO] Nao foi possivel salvar %s\n", arquivo);
-        return;
+    if (!f) return 0;
+    int ok = 1;
+    for (; lista; lista = lista->prox) {
+        if (fwrite(&lista->info, sizeof lista->info, 1, f) != 1) { ok = 0; break; }
     }
-    struct No_Pessoa *atual = lista;
-    while (atual) {
-        fwrite(&(atual->info), sizeof(struct Pessoa), 1, f);
-        atual = atual->prox;
-    }
-    fclose(f);
+    if (fclose(f) != 0) ok = 0;
+    return ok;
 }
 
 struct No_Pessoa* buscar_pessoa(struct No_Pessoa *lista, int codigo) {
@@ -49,11 +52,12 @@ struct No_Pessoa* buscar_pessoa(struct No_Pessoa *lista, int codigo) {
 }
 
 int formato_data(const char *data){
-    if (strlen(data) != 10) {
+    size_t tamanho = strlen(data);
+    if (tamanho != 8 && tamanho != 10) {
         return 0;
     }
 
-    for (int i = 0; i < 10; i++){
+    for (size_t i = 0; i < tamanho; i++){
         if (i == 2 || i == 5){
             if (data[i] != '/'){
                 return 0;
@@ -63,6 +67,22 @@ int formato_data(const char *data){
         }
     }
 
+    return 1;
+}
+
+int normalizar_data(const char *data, char destino[11]) {
+    if (!formato_data(data)) {
+        puts("[ERRO Validacao] Use dd/mm/aaaa ou dd/mm/aa.");
+        return 0;
+    }
+    if (strlen(data) == 10) {
+        strcpy(destino, data);
+    } else {
+        memcpy(destino, data, 6);
+        destino[6] = data[6] < '5' ? '2' : '1';
+        destino[7] = data[6] < '5' ? '0' : '9';
+        strcpy(destino + 8, data + 6);
+    }
     return 1;
 }
 
@@ -96,7 +116,7 @@ int inserir_pessoa(struct No_Pessoa **lista, struct Pessoa p) {
     return 1;
 }
 
-int atualizar_pessoa(struct No_Pessoa *lista, struct Pessoa p) {
+int atualizar_pessoa(struct No_Pessoa *lista, struct Pessoa p, int tem_fone, int tem_endereco) {
     struct No_Pessoa *node = buscar_pessoa(lista, p.codigo);
     if (!node) {
         printf("[ERRO] Pessoa %d nao encontrada para atualizacao.\n", p.codigo);
@@ -109,8 +129,8 @@ int atualizar_pessoa(struct No_Pessoa *lista, struct Pessoa p) {
     }
     
     if (strlen(p.nome) > 0) strcpy(node->info.nome, p.nome);
-    if (strlen(p.fone) > 0) strcpy(node->info.fone, p.fone);
-    if (strlen(p.endereco) > 0) strcpy(node->info.endereco, p.endereco);
+    if (tem_fone) strcpy(node->info.fone, p.fone);
+    if (tem_endereco) strcpy(node->info.endereco, p.endereco);
     if (strlen(p.data_nascimento) > 0) strcpy(node->info.data_nascimento, p.data_nascimento);
     printf("[OK] Pessoa %d atualizada.\n", p.codigo);
     return 1;
@@ -150,13 +170,25 @@ void imprimir_pessoa_codigo(struct No_Pessoa *lista, int codigo) {
            p->info.data_nascimento);
 }
 
-void listar_pessoas_arvore(struct No_Pessoa *lista, int filtro_codigo) {
+int corresponde_pessoa(const struct Pessoa *registro, struct Filtro filtro) {
+    switch (filtro.campo) {
+        case TODOS: return 1;
+        case CODIGO: return registro->codigo == filtro.numero;
+        case NOME: return strcmp(registro->nome, filtro.texto) == 0;
+        case FONE: return strcmp(registro->fone, filtro.texto) == 0;
+        case ENDERECO: return strcmp(registro->endereco, filtro.texto) == 0;
+        case NASCIMENTO: return strcmp(registro->data_nascimento, filtro.texto) == 0;
+        default: return 0;
+    }
+}
+
+void listar_pessoas_arvore(struct No_Pessoa *lista, struct Filtro filtro) {
     struct No_Arvore *raiz = NULL;
     struct No_Pessoa *atual = lista;
     char buffer[400];
 
     while (atual) {
-        if (filtro_codigo != 0 && atual->info.codigo != filtro_codigo) {
+        if (!corresponde_pessoa(&atual->info, filtro)) {
             atual = atual->prox;
             continue;
         }
