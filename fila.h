@@ -5,6 +5,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+enum Campo {
+    TODOS, CODIGO, NOME, DESCRICAO, FONE, ENDERECO, NASCIMENTO, DONO, TIPO
+};
+
+struct Filtro {
+    enum Campo campo;
+    const char *texto;
+    char data[11];
+    char nome[100];
+    int numero;
+};
+
 #include "pessoa.h"
 #include "tipo_pet.h"
 #include "pet.h"
@@ -19,7 +31,8 @@ struct Fila_Comandos {
     struct No_Comando *fim;
 };
 
-struct Fila_Comandos* criar_fila();
+int ler_linha(FILE *f, char *s, size_t cap);
+struct Fila_Comandos* criar_fila(void);
 void enfileirar(struct Fila_Comandos *f, const char *cmd);
 char* desenfileirar(struct Fila_Comandos *f);
 int fila_vazia(struct Fila_Comandos *f);
