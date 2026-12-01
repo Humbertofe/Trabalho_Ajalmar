@@ -1,43 +1,46 @@
+#include <errno.h>
 #include "pet.h"
 #include "pessoa.h"
 #include "tipo_pet.h"
 #include "arvore.h"
+#include "fila.h"
 
-struct No_Pet* carregar_pets(const char *arquivo) {
+int carregar_pets(const char *arquivo, struct No_Pet **lista, int opcional) {
     FILE *f = fopen(arquivo, "rb");
-    if (!f) return NULL;
-
-    struct No_Pet *inicio = NULL, *fim = NULL;
-    struct Pet p;
-    while (fread(&p, sizeof(struct Pet), 1, f) == 1) {
-        struct No_Pet *novo = (struct No_Pet*) malloc(sizeof(struct No_Pet));
-        if (!novo) {
-            printf("[ERRO] Falha de alocacao ao carregar pets.\n");
-            exit(1);
+    if (!f) return opcional && errno == ENOENT;
+    struct No_Pet *fim = NULL;
+    struct Pet r;
+    size_t n;
+    int ok = 1;
+    while ((n = fread(&r, 1, sizeof r, f)) != 0) {
+        if (n != sizeof r || !memchr(r.nome, 0, sizeof r.nome) ||
+            r.codigo <= 0 || !r.nome[0] || r.codigo_pes <= 0 || r.codigo_tipo_pet <= 0 || buscar_pet(*lista, r.codigo)) {
+            ok = 0;
+            break;
         }
-        novo->info = p;
-        novo->prox = NULL;
+        struct No_Pet *novo = malloc(sizeof *novo);
+        if (!novo) { ok = 0; break; }
+        novo->info = r;
         novo->ant = fim;
+        novo->prox = NULL;
         if (fim) fim->prox = novo;
-        else inicio = novo;
+        else *lista = novo;
         fim = novo;
     }
-    fclose(f);
-    return inicio;
+    if (ferror(f)) ok = 0;
+    if (fclose(f) != 0) ok = 0;
+    return ok;
 }
 
-void salvar_pets(const char *arquivo, struct No_Pet *lista) {
+int salvar_pets(const char *arquivo, struct No_Pet *lista) {
     FILE *f = fopen(arquivo, "wb");
-    if (!f) {
-        printf("[ERRO] Nao foi possivel salvar %s\n", arquivo);
-        return;
+    if (!f) return 0;
+    int ok = 1;
+    for (; lista; lista = lista->prox) {
+        if (fwrite(&lista->info, sizeof lista->info, 1, f) != 1) { ok = 0; break; }
     }
-    struct No_Pet *atual = lista;
-    while (atual) {
-        fwrite(&(atual->info), sizeof(struct Pet), 1, f);
-        atual = atual->prox;
-    }
-    fclose(f);
+    if (fclose(f) != 0) ok = 0;
+    return ok;
 }
 
 struct No_Pet* buscar_pet(struct No_Pet *lista, int codigo) {
@@ -161,13 +164,24 @@ void imprimir_pet_codigo(struct No_Pet *lista, int codigo) {
            pt->info.codigo, pt->info.nome, pt->info.codigo_pes, pt->info.codigo_tipo_pet);
 }
 
-void listar_pets_arvore(struct No_Pet *lista, int filtro_codigo) {
+int corresponde_pet(const struct Pet *registro, struct Filtro filtro) {
+    switch (filtro.campo) {
+        case TODOS: return 1;
+        case CODIGO: return registro->codigo == filtro.numero;
+        case NOME: return strcmp(registro->nome, filtro.texto) == 0;
+        case DONO: return registro->codigo_pes == filtro.numero;
+        case TIPO: return registro->codigo_tipo_pet == filtro.numero;
+        default: return 0;
+    }
+}
+
+void listar_pets_arvore(struct No_Pet *lista, struct Filtro filtro) {
     struct No_Arvore *raiz = NULL;
     struct No_Pet *atual = lista;
     char buffer[300];
 
     while (atual) {
-        if (filtro_codigo != 0 && atual->info.codigo != filtro_codigo) {
+        if (!corresponde_pet(&atual->info, filtro)) {
             atual = atual->prox;
             continue;
         }
